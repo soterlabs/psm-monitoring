@@ -16,6 +16,7 @@ export default defineRailway(() => {
       ETHERSCAN_API_KEY: preserve(),
       ARKM_API_KEY: preserve(),
       DASHBOARD_DEFAULT_PERIOD: preserve(),
+      DASHBOARD_PASSWORD: preserve(),
       DATABASE_URL: snapshots.env.DATABASE_URL,
     },
     healthcheck: "/healthz",

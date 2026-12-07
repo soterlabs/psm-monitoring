@@ -15,6 +15,7 @@ import { WithdrawalStore } from "./withdrawal-store.js";
 import { WithdrawalMonitor, withdrawalRanges, withdrawalResponse, type WithdrawalRange } from "./withdrawals.js";
 import { safeErrorMessage } from "./errors.js";
 import { AddressLabels } from "./address-labels.js";
+import { gate, Throttle } from "./auth.js";
 
 const config = loadConfig();
 const client = makeClient(config);
@@ -30,6 +31,8 @@ const addressLabels = new AddressLabels(undefined, undefined, undefined, undefin
 const soterLogo = readFileSync(new URL("../public/soter-labs.png", import.meta.url));
 const brandFont = readFileSync(new URL("../public/deltha.otf", import.meta.url));
 const favicon = readFileSync(new URL("../public/favicon.svg", import.meta.url));
+const dashboardPassword = process.env.DASHBOARD_PASSWORD ?? "";
+const loginThrottle = new Throttle();
 
 function send(response: ServerResponse, status: number, contentType: string, body: string | Uint8Array, cacheControl = "no-store"): void {
   response.writeHead(status, {
@@ -144,6 +147,7 @@ async function refreshDirectExposure(): Promise<void> {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
   const path = url.pathname;
+  if (await gate(request, response, dashboardPassword, loginThrottle)) return;
   if (request.method !== "GET") return send(response, 405, "text/plain; charset=utf-8", "Method not allowed\n");
   if (path === "/assets/soter-labs.png") return send(response, 200, "image/png", soterLogo, "public, max-age=31536000, immutable");
   if (path === "/assets/deltha.otf") return send(response, 200, "font/otf", brandFont, "public, max-age=31536000, immutable");
