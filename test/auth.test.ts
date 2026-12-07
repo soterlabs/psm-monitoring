@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
-import { authorized, COOKIE, gate, sessionToken, Throttle } from "../src/auth.js";
+import { authorized, clientIp, COOKIE, gate, sessionToken, Throttle } from "../src/auth.js";
 
 const PASSWORD = "correct horse";
 
@@ -82,6 +82,11 @@ describe("login gate with DASHBOARD_PASSWORD set", () => {
     assert.equal((await login(base, PASSWORD, "4.4.4.4")).status, 303);
   });
 
+  it("keys the lockout on the rightmost X-Forwarded-For entry, so a spoofed prefix does not reset it", async () => {
+    for (let i = 0; i < 10; i++) assert.equal((await login(base, "wrong", "1.1.1.1, 203.0.113.9")).status, 401);
+    assert.equal((await login(base, PASSWORD, "9.9.9.9, 203.0.113.9")).status, 429);
+  });
+
   it("logs out by clearing the cookie", async () => {
     const response = await fetch(`${base}/logout`, { redirect: "manual" });
     assert.equal(response.status, 303);
@@ -101,5 +106,13 @@ describe("login gate without DASHBOARD_PASSWORD", () => {
 
   it("never authorizes against an empty password", () => {
     assert.equal(authorized({ authorization: `Basic ${Buffer.from("x:").toString("base64")}` }, ""), false);
+  });
+});
+
+describe("clientIp", () => {
+  it("prefers the rightmost X-Forwarded-For entry, then X-Real-IP, then the socket peer", () => {
+    assert.equal(clientIp({ "x-forwarded-for": "1.1.1.1, 203.0.113.9", "x-real-ip": "198.51.100.1" }, "10.0.0.1"), "203.0.113.9");
+    assert.equal(clientIp({ "x-forwarded-for": " , ", "x-real-ip": "198.51.100.1" }, "10.0.0.1"), "198.51.100.1");
+    assert.equal(clientIp({}, "10.0.0.1"), "10.0.0.1");
   });
 });

@@ -82,6 +82,18 @@ function reply(response: ServerResponse, status: number, type: string, body: str
   response.end(body);
 }
 
+/**
+ * The caller's address for keying the throttle. Railway's edge appends the caller to
+ * X-Forwarded-For and sets X-Real-IP, so anything a client sends in X-Forwarded-For
+ * sits to the left: only the rightmost entry is trustworthy. Rightmost X-Forwarded-For,
+ * then X-Real-IP, then the socket peer.
+ */
+export function clientIp(headers: IncomingMessage["headers"], peer: string | undefined): string {
+  const xff = [headers["x-forwarded-for"] ?? []].flat().join(",").split(",").map((p) => p.trim()).filter(Boolean).at(-1);
+  const real = [headers["x-real-ip"] ?? []].flat()[0]?.trim();
+  return xff || real || peer || "unknown";
+}
+
 async function readForm(request: IncomingMessage): Promise<URLSearchParams> {
   let raw = "";
   for await (const chunk of request) {
@@ -99,7 +111,7 @@ export async function gate(request: IncomingMessage, response: ServerResponse, p
   if (!password) return false;
   const path = new URL(request.url ?? "/", "http://localhost").pathname;
   if (path === "/login" && request.method === "POST") {
-    const client = String(request.headers["x-forwarded-for"] ?? request.socket.remoteAddress ?? "").split(",")[0]!.trim();
+    const client = clientIp(request.headers, request.socket.remoteAddress);
     if (throttle.blocked(client)) {
       reply(response, 429, "text/html; charset=utf-8", loginPage("Too many attempts. Try again in a few minutes."));
       return true;
