@@ -96,9 +96,16 @@ function resultFromRecord(value: unknown): unknown {
   return record?.result;
 }
 
+/** Request headers for settle-api; with SETTLE_API_TOKEN set, adds it as a Bearer token. */
+export function settlementHeaders(token = process.env.SETTLE_API_TOKEN): Record<string, string> {
+  const headers: Record<string, string> = { accept: "application/json", "user-agent": "soterlabs-psm-monitor/1.0" };
+  if (token) headers.authorization = `Bearer ${token}`;
+  return headers;
+}
+
 async function fetchJson(path: string): Promise<unknown> {
   const response = await fetch(`${API_BASE}${path}`, {
-    headers: { accept: "application/json", "user-agent": "soterlabs-psm-monitor/1.0" },
+    headers: settlementHeaders(),
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new Error(`Settlement API request failed (${response.status})`);

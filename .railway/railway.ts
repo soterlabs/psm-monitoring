@@ -17,6 +17,7 @@ export default defineRailway(() => {
       ARKM_API_KEY: preserve(),
       DASHBOARD_DEFAULT_PERIOD: preserve(),
       DASHBOARD_PASSWORD: preserve(),
+      SETTLE_API_TOKEN: preserve(),
       DATABASE_URL: snapshots.env.DATABASE_URL,
     },
     healthcheck: "/healthz",
@@ -30,6 +31,7 @@ export default defineRailway(() => {
     source: github("soterlabs/psm-monitoring"),
     env: {
       ETH_RPC: psmMonitoring.env.ETH_RPC,
+      SETTLE_API_TOKEN: psmMonitoring.env.SETTLE_API_TOKEN,
       DATABASE_URL: snapshots.env.DATABASE_URL,
     },
     start: "npm run cron",

@@ -100,6 +100,7 @@ The dedicated `slack-psm-alerts` Railway cron evaluates the reserve ratio every 
 | `ALERT_WEBHOOK_URL` | no | — | Legacy generic webhook; do not point it at the same Slack channel |
 | `ALERT_REMINDER_SECONDS` | no | `3600` | Legacy generic-webhook reminder interval |
 | `SETTLEMENT_API_URL` | no | public settle API | Override the SDE daily-data service |
+| `SETTLE_API_TOKEN` | when settle-api requires it | — | Sent to settle-api as `Authorization: Bearer`; same value as settle-api's `SETTLE_API_TOKEN`. Needed by the web service and the `daily-snapshots` cron |
 | `SKY_DATA_API_URL` | no | BA Labs public Sky Data API | Override Basin JTRSY history and current/historical circulating-supply APIs |
 | `BASE_RPC` | yes for PSM3 verification | — | Base JSON-RPC URL |
 | `ARBITRUM_RPC` | yes for PSM3 verification | — | Arbitrum JSON-RPC URL |
