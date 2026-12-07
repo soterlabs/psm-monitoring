@@ -38,6 +38,10 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for a concise explanation of the pocket, 
 - `/healthz` — process liveness (Railway health check)
 - `/readyz` — `200` only when an on-chain reading is fresh
 
+### Sign-in
+
+With `DASHBOARD_PASSWORD` set, everything except `/healthz`, `/readyz` and `/favicon.svg` requires a signed-in session: browsers are sent to `/login`, and anonymous `/api/*` and `/metrics` requests get `401`. Scripts and Prometheus can send the password with HTTP Basic auth (any username), e.g. `curl -u :$DASHBOARD_PASSWORD https://psm.soterlabs.com/api/status` or `basic_auth` in the scrape config. Sessions last 30 days; changing the password signs everyone out. Ten failed sign-ins from one client in ten minutes lock it out for the rest of the window. `/logout` ends the session. Without `DASHBOARD_PASSWORD` the service is open, as before.
+
 ## Run locally
 
 Requires Node.js 22+ and an Ethereum mainnet RPC URL.
@@ -80,6 +84,7 @@ The dedicated `slack-psm-alerts` Railway cron evaluates the reserve ratio every 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `ETH_RPC` | yes | — | Ethereum mainnet JSON-RPC URL |
+| `DASHBOARD_PASSWORD` | recommended | — | Password for the dashboard, API and `/metrics`; unset leaves them open (see Sign-in) |
 | `ENVIO_API_TOKEN` | required for withdrawal rankings | — | Envio HyperSync token for the web service and withdrawal indexing worker |
 | `ARKM_API_KEY` | no | — | Server-side Arkham entity/address labels; official registry identities take precedence |
 | `ETHERSCAN_API_KEY` | no | — | Server-side verified contract names for the Label column; public nametags need Pro Plus access |
@@ -95,6 +100,7 @@ The dedicated `slack-psm-alerts` Railway cron evaluates the reserve ratio every 
 | `ALERT_WEBHOOK_URL` | no | — | Legacy generic webhook; do not point it at the same Slack channel |
 | `ALERT_REMINDER_SECONDS` | no | `3600` | Legacy generic-webhook reminder interval |
 | `SETTLEMENT_API_URL` | no | public settle API | Override the SDE daily-data service |
+| `SETTLE_API_TOKEN` | when settle-api requires it | — | Sent to settle-api as `Authorization: Bearer`; same value as settle-api's `SETTLE_API_TOKEN`. Needed by the web service and the `daily-snapshots` cron |
 | `SKY_DATA_API_URL` | no | BA Labs public Sky Data API | Override Basin JTRSY history and current/historical circulating-supply APIs |
 | `BASE_RPC` | yes for PSM3 verification | — | Base JSON-RPC URL |
 | `ARBITRUM_RPC` | yes for PSM3 verification | — | Arbitrum JSON-RPC URL |

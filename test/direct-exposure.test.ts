@@ -5,6 +5,7 @@ import {
   mergeHistoricalExposure,
   parseBasinJtrsyHistory,
   parsePrimeResult,
+  settlementHeaders,
 } from "../src/direct-exposure.js";
 import { sdeBaselinePoints } from "../src/sde-baseline.js";
 
@@ -91,4 +92,11 @@ test("reviewed history cannot be overwritten but live data extends its cutoff", 
   ]);
   assert.deepEqual(merged.find((point) => point.date === "2025-10-23"), historical);
   assert.deepEqual(merged.at(-1), { date: "2026-09-01", totalUsd: 2, venues: { "grove:E9": 2 } });
+});
+
+test("settlementHeaders sends SETTLE_API_TOKEN as a Bearer token only when it is set", () => {
+  assert.equal(settlementHeaders("tok-123").authorization, "Bearer tok-123");
+  assert.equal(settlementHeaders("").authorization, undefined);
+  assert.equal(settlementHeaders(undefined).authorization, undefined);
+  assert.equal(settlementHeaders(undefined).accept, "application/json");
 });
