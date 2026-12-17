@@ -121,3 +121,7 @@ The third section ranks positive replenishments minus withdrawals using the same
 Set `DASHBOARD_DEFAULT_PERIOD` on the Railway **psm-monitoring** web service to `24h`, `7d`, `30d`, `90d`, or `180d`, then redeploy to apply it. Unset defaults to `24h`; invalid values fail startup with a configuration error. All four card selectors and their initial requests use the same setting. Refill capacity’s Last 24h view shows the latest available daily estimate and its actual as-of date, without synthesizing ten-minute settlement data.
 
 Ten-minute reserve samples persist the circulating supply and computed target together in `psm_intraday_snapshots`. Targets from November 20 midnight are corrected from each saved sample’s supply during migration, preserving balances and earlier targets. Daily targets remain stored by UTC date.
+
+## Cloudflare Access
+
+On Railway or with `NODE_ENV=production`, the server requires a signed Cloudflare Access application token for `psm.soterlabs.com` on all routes except `/healthz`. Update the public audience in `src/access.ts` if the Access application is recreated. Local development requires no credentials.
