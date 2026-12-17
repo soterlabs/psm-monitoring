@@ -1,3 +1,4 @@
+import { hasAccess } from './access.js';
 import { intradayHistory } from "./intraday.js";
 import { createServer, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
@@ -145,12 +146,16 @@ const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
   const path = url.pathname;
   if (request.method !== "GET") return send(response, 405, "text/plain; charset=utf-8", "Method not allowed\n");
+  if (path === "/healthz") return send(response, 200, "application/json; charset=utf-8", '{"status":"alive"}\n');
+  if ((process.env.NODE_ENV === "production" || process.env.RAILWAY_ENVIRONMENT_ID) &&
+      !(await hasAccess(request.headers["cf-access-jwt-assertion"]))) {
+    return send(response, 403, "text/plain; charset=utf-8", "Cloudflare Access required\n");
+  }
   if (path === "/assets/soter-labs.png") return send(response, 200, "image/png", soterLogo, "public, max-age=31536000, immutable");
   if (path === "/assets/deltha.otf") return send(response, 200, "font/otf", brandFont, "public, max-age=31536000, immutable");
   if (path === "/favicon.svg") return send(response, 200, "image/svg+xml", favicon, "public, max-age=31536000, immutable");
   if (path === "/") return send(response, 200, "text/html; charset=utf-8", dashboardHtml);
   if (path === "/direct-exposure") return send(response, 200, "text/html; charset=utf-8", dashboardHtml);
-  if (path === "/healthz") return send(response, 200, "application/json; charset=utf-8", '{"status":"alive"}\n');
   if (path === "/readyz") {
     const fresh = monitor.isFresh();
     return send(response, fresh ? 200 : 503, "application/json; charset=utf-8", `${JSON.stringify({ status: fresh ? "ready" : "not_ready" })}\n`);
