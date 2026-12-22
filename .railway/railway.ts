@@ -61,7 +61,8 @@ export default defineRailway(() => {
     },
     start: "npm run withdrawals:sync",
     deploy: {
-      cronSchedule: "*/10 * * * *",
+      // Keep the ten-minute cadence away from the recurring :30 HyperSync limits.
+      cronSchedule: "5,15,25,35,45,55 * * * *",
       restartPolicyType: "NEVER",
     },
   });
