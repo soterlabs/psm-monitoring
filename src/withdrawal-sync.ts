@@ -6,7 +6,10 @@ export async function syncWithdrawals(monitor: WithdrawalMonitor, wait: (ms: num
   let retried = false;
   for (;;) {
     try {
-      await monitor.refresh();
+      if (await monitor.refresh() === "busy") {
+        console.log(JSON.stringify({ event: "withdrawal_index_deferred", reason: "refresh_in_progress" }));
+        return;
+      }
     } catch (error) {
       // refresh() has persisted the cooldown and released the advisory lock.
       // Keep database failures and persistent provider failures visible to Railway.

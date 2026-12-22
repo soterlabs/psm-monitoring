@@ -195,22 +195,31 @@ export class WithdrawalMonitor {
   retryAt: string | undefined;
   private refreshState: WithdrawalRefreshState | undefined;
   get consecutiveRateLimits() { return this.refreshState?.failures ?? 0; }
-  private refreshing: Promise<void> | undefined;
+  private refreshing: Promise<"busy" | "checked"> | undefined;
   private reservePocket: string | undefined;
   constructor(private readonly client: PublicClient, private readonly config: Config,
     readonly storage: WithdrawalStorage = new MemoryWithdrawalStorage(),
     private readonly fetchPage = fetchWithdrawalPage) {}
 
   // One bounded page per request; incomplete backfills are never presented as rankings.
-  async refresh(): Promise<void> {
-    const psm = this.config.psmAddress.toLowerCase();
-    this.refreshing ??= (this.storage.withRefreshLock
-      ? this.storage.withRefreshLock(psm, () => this.refreshLocked(psm))
-      : this.refreshLocked(psm)).catch(error => {
-        if (!(error instanceof WithdrawalRateLimitError)) this.lastError = { message: safeErrorMessage(error), at: new Date().toISOString() };
-        throw error;
-      }).finally(() => { this.refreshing = undefined; });
+  async refresh(): Promise<"busy" | "checked"> {
+    this.refreshing ??= this.tryRefresh().catch(error => {
+      if (!(error instanceof WithdrawalRateLimitError)) this.lastError = { message: safeErrorMessage(error), at: new Date().toISOString() };
+      throw error;
+    }).finally(() => { this.refreshing = undefined; });
     return this.refreshing;
+  }
+
+  private async tryRefresh(): Promise<"busy" | "checked"> {
+    const psm = this.config.psmAddress.toLowerCase();
+    let acquired = false;
+    const run = () => {
+      acquired = true;
+      return this.refreshLocked(psm);
+    };
+    if (this.storage.withRefreshLock) await this.storage.withRefreshLock(psm, run);
+    else await run();
+    return acquired ? "checked" : "busy";
   }
 
   private async refreshLocked(psm: string): Promise<void> {

@@ -1,6 +1,8 @@
 import { defineRailway, fn, github, postgres, preserve, project, service } from "railway/iac";
 
 export default defineRailway(() => {
+  // Keep the existing Cloudflare tunnel and its Railway-managed credential.
+  const tunnel = service("auth-layer-tunnel", { env: { TUNNEL_TOKEN: preserve() } });
   const snapshots = postgres("snapshot-database", { region: "us-west2" });
   const psmMonitoring = service("psm-monitoring", {
     source: github("soterlabs/psm-monitoring"),
@@ -28,7 +30,7 @@ export default defineRailway(() => {
   const dailySnapshots = fn("daily-snapshots", {
     source: github("soterlabs/psm-monitoring"),
     env: {
-      ETH_RPC: psmMonitoring.env.ETH_RPC,
+      ETH_RPC: preserve(),
       DATABASE_URL: snapshots.env.DATABASE_URL,
     },
     start: "npm run cron",
@@ -41,7 +43,7 @@ export default defineRailway(() => {
   const slackAlerts = fn("slack-psm-alerts", {
     source: github("soterlabs/psm-monitoring"),
     env: {
-      ETH_RPC: psmMonitoring.env.ETH_RPC,
+      ETH_RPC: preserve(),
       SLACK_WEBHOOK_URL: psmMonitoring.env.SLACK_WEBHOOK_URL,
       DATABASE_URL: snapshots.env.DATABASE_URL,
     },
@@ -55,19 +57,19 @@ export default defineRailway(() => {
   const withdrawals = fn("psm-withdrawals", {
     source: github("soterlabs/psm-monitoring"),
     env: {
-      ETH_RPC: psmMonitoring.env.ETH_RPC,
+      ETH_RPC: preserve(),
       ENVIO_API_TOKEN: psmMonitoring.env.ENVIO_API_TOKEN,
       DATABASE_URL: snapshots.env.DATABASE_URL,
     },
     start: "npm run withdrawals:sync",
     deploy: {
       // Keep the ten-minute cadence away from the recurring :30 HyperSync limits.
-      cronSchedule: "5,15,25,35,45,55 * * * *",
+      cronSchedule: "3,13,23,33,43,53 * * * *",
       restartPolicyType: "NEVER",
     },
   });
 
   return project("psm-monitoring", {
-    resources: [snapshots, psmMonitoring, dailySnapshots, slackAlerts, withdrawals],
+    resources: [tunnel, snapshots, psmMonitoring, dailySnapshots, slackAlerts, withdrawals],
   });
 });

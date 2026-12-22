@@ -72,6 +72,7 @@ it("shares rate-limit cooldown across monitor restarts and preserves the cursor 
   assert.equal(response.body.error?.code, "rate_limited");
   assert.equal(response.body.snapshot.asOf, state.throughTimestamp);
   assert.ok(Date.parse(response.body.retryAt!) > Date.now() + 590_000);
+  await restarted.refresh(); // Let the cached response’s background cooldown check release the lock.
   // A later successful worker clears the shared failure, including for the old web monitor.
   await store.saveRefreshState(psm, { retryAt: null, failures: 0, error: null });
   const recovered = new WithdrawalMonitor(client, cfg, store, async () => ({ next_block: 101, data: [] }));
@@ -157,4 +158,13 @@ it("fails on a repeated 429 or a failure to persist the cooldown", async t => {
   t.mock.timers.tick(120_000);
   store.saveRefreshState = async () => { throw new Error("database unavailable"); };
   await assert.rejects(syncWithdrawals(monitor), /database unavailable/);
+});
+
+it("defers without polling or reporting progress when another worker owns the lock", async () => {
+  const cfg = config(), store = new MemoryWithdrawalStorage();
+  const monitor = new WithdrawalMonitor(client, cfg, store);
+  store.load = async () => assert.fail("a busy worker must not read or report stale progress");
+  await store.withRefreshLock(cfg.psmAddress.toLowerCase(), async () => {
+    await syncWithdrawals(monitor, async () => assert.fail("should not poll while busy"));
+  });
 });
