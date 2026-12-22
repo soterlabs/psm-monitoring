@@ -194,22 +194,32 @@ export class WithdrawalMonitor {
   lastError: { message: string; at: string; code?: "rate_limited" } | undefined;
   retryAt: string | undefined;
   private refreshState: WithdrawalRefreshState | undefined;
-  private refreshing: Promise<void> | undefined;
+  get consecutiveRateLimits() { return this.refreshState?.failures ?? 0; }
+  private refreshing: Promise<"busy" | "checked"> | undefined;
   private reservePocket: string | undefined;
   constructor(private readonly client: PublicClient, private readonly config: Config,
     readonly storage: WithdrawalStorage = new MemoryWithdrawalStorage(),
     private readonly fetchPage = fetchWithdrawalPage) {}
 
   // One bounded page per request; incomplete backfills are never presented as rankings.
-  async refresh(): Promise<void> {
-    const psm = this.config.psmAddress.toLowerCase();
-    this.refreshing ??= (this.storage.withRefreshLock
-      ? this.storage.withRefreshLock(psm, () => this.refreshLocked(psm))
-      : this.refreshLocked(psm)).catch(error => {
-        if (!(error instanceof WithdrawalRateLimitError)) this.lastError = { message: safeErrorMessage(error), at: new Date().toISOString() };
-        throw error;
-      }).finally(() => { this.refreshing = undefined; });
+  async refresh(): Promise<"busy" | "checked"> {
+    this.refreshing ??= this.tryRefresh().catch(error => {
+      if (!(error instanceof WithdrawalRateLimitError)) this.lastError = { message: safeErrorMessage(error), at: new Date().toISOString() };
+      throw error;
+    }).finally(() => { this.refreshing = undefined; });
     return this.refreshing;
+  }
+
+  private async tryRefresh(): Promise<"busy" | "checked"> {
+    const psm = this.config.psmAddress.toLowerCase();
+    let acquired = false;
+    const run = () => {
+      acquired = true;
+      return this.refreshLocked(psm);
+    };
+    if (this.storage.withRefreshLock) await this.storage.withRefreshLock(psm, run);
+    else await run();
+    return acquired ? "checked" : "busy";
   }
 
   private async refreshLocked(psm: string): Promise<void> {
@@ -294,7 +304,8 @@ export class WithdrawalMonitor {
     });
   }
 
-  async result(range: WithdrawalRange, direction: FlowDirection = "withdrawals") {
+  // The indexer only needs cursor metadata. Ranking all flows is a dashboard operation.
+  async progress(range: WithdrawalRange) {
     const wasRefreshing = Boolean(this.refreshing);
     const psm = this.config.psmAddress.toLowerCase();
     const [state, sharedRefresh] = await Promise.all([
@@ -309,11 +320,19 @@ export class WithdrawalMonitor {
     const asOf = state?.throughTimestamp;
     const from = asOf ? new Date(Date.parse(asOf) - Number(range.slice(0, -1)) * 86400_000).toISOString() : undefined;
     const covered = from && state && state.startTimestamp <= from;
-    const rows = covered ? await this.storage.totals(this.config.psmAddress.toLowerCase(), from, asOf!, direction) : [];
     return {
-      range, direction, complete: Boolean(covered), asOf: asOf ?? null, from: from ?? null,
+      complete: Boolean(covered), asOf: asOf ?? null, from: from ?? null,
       syncPending: Boolean(state && state.nextBlock <= state.targetBlock),
       indexedPercent: state ? Math.min(100, Math.max(0, (Date.parse(state.throughTimestamp) - Date.parse(state.startTimestamp)) / (Number(range.slice(0, -1)) * 86400_000) * 100)) : 0,
+    };
+  }
+
+  async result(range: WithdrawalRange, direction: FlowDirection = "withdrawals") {
+    const progress = await this.progress(range);
+    const rows = progress.complete && progress.from && progress.asOf
+      ? await this.storage.totals(this.config.psmAddress.toLowerCase(), progress.from, progress.asOf, direction) : [];
+    return {
+      range, direction, ...progress,
       attribution: (direction === "depositors" ? "Net USDC replenished minus withdrawn. " : "Net USDC withdrawn minus replenished. ") + "Per reserve counterparty. Canonical USDS wrapper deposits credited to their funding caller; other routers can represent multiple users.",
       rows: rows.map((row, index) => ({ rank: index + 1, address: getAddress(row.address), label: withdrawalLabels[row.address.toLowerCase()] ?? null,
         netWithdrawnUsdc: formatUnits(BigInt(row.amountRaw), 6), netDepositedUsdc: formatUnits(-BigInt(row.amountRaw), 6), withdrawnUsdc: formatUnits(BigInt(row.withdrawnRaw), 6), replenishedUsdc: formatUnits(BigInt(row.replenishedRaw), 6), swaps: row.swaps, etherscanUrl: `https://etherscan.io/address/${row.address}` })),
